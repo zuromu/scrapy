@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import warnings
+from decimal import Decimal
 from unittest import mock
 
 import pytest
@@ -171,6 +172,58 @@ class TestJsonRequest(TestRequestBase):
             kwargs = mock_dumps.call_args[1]
             assert kwargs["ensure_ascii"] is True
             assert kwargs["allow_nan"] is True
+
+    def test_replace_data_uses_replacement_dumps_kwargs(self):
+        """Test that replacement dumps_kwargs are used to serialize the new data"""
+        data = {"value": Decimal("1.25")}
+        dumps_kwargs = {"default": str}
+        r1 = self.request_class(url="http://www.example.com/", data={"value": 1})
+
+        r2 = r1.replace(data=data, dumps_kwargs=dumps_kwargs)
+
+        assert r2.body == json.dumps(data, default=str, sort_keys=True).encode()
+        assert r2.dumps_kwargs == {"default": str, "sort_keys": True}
+        assert r1.body == json.dumps({"value": 1}, sort_keys=True).encode()
+        assert r1.dumps_kwargs == {"sort_keys": True}
+
+    def test_replace_dumps_kwargs_overrides_original_options(self):
+        """Test that replacement dumps_kwargs win over the original ones"""
+        data = {"value": "é"}
+        r1 = self.request_class(
+            url="http://www.example.com/",
+            data={"value": "x"},
+            dumps_kwargs={"ensure_ascii": True},
+        )
+
+        r2 = r1.replace(data=data, dumps_kwargs={"ensure_ascii": False})
+
+        assert r2.body == json.dumps(data, ensure_ascii=False, sort_keys=True).encode()
+        assert r2.dumps_kwargs == {"ensure_ascii": False, "sort_keys": True}
+        assert r1.dumps_kwargs == {"ensure_ascii": True, "sort_keys": True}
+
+    def test_replace_dumps_kwargs_defaults_sort_keys(self):
+        """Test that sort_keys=True is added to replacement dumps_kwargs"""
+        data = {"b": 1, "a": 2}
+        r1 = self.request_class(url="http://www.example.com/", data=data)
+
+        r2 = r1.replace(data=data, dumps_kwargs={"ensure_ascii": True})
+
+        assert r2.body == json.dumps(data, ensure_ascii=True, sort_keys=True).encode()
+        assert r2.dumps_kwargs == {"ensure_ascii": True, "sort_keys": True}
+
+    def test_replace_data_without_dumps_kwargs_keeps_original_options(self):
+        """Test that replace inherits dumps_kwargs when none are given"""
+        data = {"value": "é"}
+        r1 = self.request_class(
+            url="http://www.example.com/",
+            data={"value": "x"},
+            dumps_kwargs={"ensure_ascii": False},
+        )
+
+        r2 = r1.replace(data=data)
+
+        assert r2.body == json.dumps(data, ensure_ascii=False, sort_keys=True).encode()
+        assert r2.dumps_kwargs == {"ensure_ascii": False, "sort_keys": True}
 
     def test_replacement_both_body_and_data_warns(self):
         """Test that we get a warning if both body and data are passed"""
