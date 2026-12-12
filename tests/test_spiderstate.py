@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -54,6 +55,27 @@ async def test_store_load(tmp_path: Path) -> None:
     assert hasattr(spider2, "state")
     assert spider2.state == {"one": 1, "dt": dt}
     await ss2._spider_closed(spider2)
+
+
+@coroutine_test
+async def test_persist_state_failure_keeps_previous_state(tmp_path: Path) -> None:
+    jobdir = str(tmp_path)
+    crawler = get_crawler(Spider, {"JOBDIR": jobdir})
+    ss = build_from_crawler(SpiderState, crawler)
+
+    spider = Spider(name="default")
+    await ss._spider_opened(spider)
+    spider.state["one"] = 1
+    await ss._spider_closed(spider)
+
+    spider.state["lock"] = Lock()
+    with pytest.raises(TypeError, match="cannot pickle"):
+        await ss._spider_closed(spider)
+    assert not (tmp_path / "spider.state.tmp").exists()
+
+    spider2 = Spider(name="default")
+    await ss._spider_opened(spider2)
+    assert spider2.state == {"one": 1}
 
 
 @coroutine_test

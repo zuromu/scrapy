@@ -40,9 +40,16 @@ class SpiderState:
             spider.state = {}
 
     def _persist_state(self, spider: Spider) -> None:
-        with Path(self.statefn).open("wb") as f:
-            assert hasattr(spider, "state")
-            pickle.dump(spider.state, f, protocol=4)
+        assert hasattr(spider, "state")
+        path = Path(self.statefn)
+        tmp = path.with_name(f"{path.name}.tmp")
+        try:
+            with tmp.open("wb") as f:
+                pickle.dump(spider.state, f, protocol=4)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
+        tmp.replace(path)
 
     async def _spider_opened(self, spider: Spider) -> None:
         self._load_state(spider)
